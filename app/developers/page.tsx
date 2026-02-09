@@ -1,15 +1,33 @@
 "use client";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 
-// Developers Page for ChAi TeaXt
+type User = {
+  UserID: number;
+  UserName: string;
+  UserEmail: string;
+};
+
 export default function ZoeyPage() {
+  const [user, setUser] = useState<User | null>(null);
+
+  useEffect(() => {
+    const loggedInUser = localStorage.getItem("user");
+    if (loggedInUser) {
+      setUser(JSON.parse(loggedInUser));
+    }
+  }, []);
+
   return (
     <div className="flex flex-col min-h-screen w-full bg-[url('/PurpleOmbreBG.png')] bg-cover bg-center bg-no-repeat">
 
       {/* Navigation Header */}
       <nav className="z-50 absolute top-5 left-5 right-5 flex items-center justify-between bg-black/70 px-10 py-4 rounded-full text-zinc-200 shadow-xl">
         <div className="flex items-center gap-20">
-          <Link href="/" className="hover:text-[#ae97e7] text-2xl">
+          <Link 
+            href={user ? "/dashboard" : "/"}
+            className="hover:text-[#ae97e7] text-2xl"
+          >
             ChAi TeaXt
           </Link>
           <div className="flex gap-10 text-2xl">
@@ -18,7 +36,19 @@ export default function ZoeyPage() {
             <Link href="/help" className="hover:text-[#ae97e7]">Help</Link>
           </div>
         </div>
-        <Link href="/login" className="text-2xl hover:text-[#ae97e7]">Log In</Link>
+        
+        {/* Conditionally render user or login */}
+        {user ? (
+          <div className="flex items-center gap-4">
+            <Link href="/user-profile" className="text-2xl hover:text-[#ae97e7]">
+              {user.UserName}
+            </Link>
+          </div>
+        ) : (
+          <Link href="/login" className="text-2xl hover:text-[#ae97e7]">
+            Log In
+          </Link>
+        )}
       </nav>
 
       {/* Developers */}
@@ -45,7 +75,7 @@ export default function ZoeyPage() {
           </div>
 
           <div className="cursor-pointer bg-black/60 rounded-2xl p-6 border border-[#ae97e7]/20 hover:border-[#ae97e7]/50 transition-all hover:scale-[1.02]">
-            <h3 className="text-2xl text-white mb-2">Russel Kim</h3>
+            <h3 className="text-2xl text-white mb-2">Russell Kim</h3>
             <p className="text-zinc-300 mb-4">Senior Year of UWT's IT Bachelors Program</p>
             <Link href="/russel" className="text-[#ae97e7] hover:text-[#9c86e0] underline">View Portfolio</Link>
           </div>

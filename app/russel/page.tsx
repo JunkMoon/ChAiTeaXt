@@ -1,14 +1,34 @@
+"use client";
 import React from "react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+
+type User = {
+  UserID: number;
+  UserName: string;
+  UserEmail: string;
+};
 
 export default function RusselPortfolio() {
+  const [user, setUser] = useState<User | null>(null);
+
+  useEffect(() => {
+    const loggedInUser = localStorage.getItem("user");
+    if (loggedInUser) {
+      setUser(JSON.parse(loggedInUser));
+    }
+  }, []);
+
   return (
     <div className="flex flex-col min-h-screen w-full bg-[url('/PurpleOmbreBG.png')] bg-cover bg-center bg-no-repeat">
 
       {/* Navigation Header */}
       <nav className="z-50 absolute top-5 left-5 right-5 flex items-center justify-between bg-black/70 px-10 py-4 rounded-full text-zinc-200 shadow-xl">
         <div className="flex items-center gap-20">
-          <Link href="/" className="hover:text-[#ae97e7] text-2xl">
+          <Link 
+            href={user ? "/dashboard" : "/"}
+            className="hover:text-[#ae97e7] text-2xl"
+          >
             ChAi TeaXt
           </Link>
           <div className="flex gap-10 text-2xl">
@@ -17,7 +37,19 @@ export default function RusselPortfolio() {
             <Link href="/help" className="hover:text-[#ae97e7]">Help</Link>
           </div>
         </div>
-        <Link href="/login" className="text-2xl hover:text-[#ae97e7]">Log In</Link>
+        
+        {/* Conditionally render user or login */}
+        {user ? (
+          <div className="flex items-center gap-4">
+            <Link href="/user-profile" className="text-2xl hover:text-[#ae97e7]">
+              {user.UserName}
+            </Link>
+          </div>
+        ) : (
+          <Link href="/login" className="text-2xl hover:text-[#ae97e7]">
+            Log In
+          </Link>
+        )}
       </nav>
 
       <div className="flex-1 pt-32 px-10 pb-16 text-zinc-200">
@@ -46,7 +78,6 @@ export default function RusselPortfolio() {
             </thead>
             <tbody>
               {[
-               // THIS IS ZOEY's SKILLS, NOT RUSSEL's. PLEASE UPDATE WITH RUSSEL'S SKILLS
                 ["Java", "Basic", "2 Years"],
                 ["HTML", "Basic", "1 Year"],
                 ["C#", "Basic", "6 Months"],
@@ -85,24 +116,18 @@ export default function RusselPortfolio() {
         <InfoCard title="Contacts">
           <ul className="Contacts">
             <li>
-               {/* EDIT "mailto:" */}
-              <p>Email: <a href="mailto:z0eyvm@gmail.com ?subject=Inquiry&body=" className="underline hover:text-[#ae97e7]">
-               {/* EDIT THIS PLEASE. */}
-                z0eyvmiller@gmail.com</a></p></li> 
-
-            <li>
-              <p>GitHub: <a href="" target="_blank" className="underline hover:text-[#ae97e7]">
-              {/* EDIT PLS */}
-                github.z0eyvm
-              </a></p>{" "}
-              
+              <p>Email: <a href="mailto:russelkim@example.com" className="underline hover:text-[#ae97e7]">
+                russelkim@example.com</a></p>
             </li>
             <li>
-               {/* !!!!!!!!!!!!!!! edit */}
-              <p>LinkedIn: <a href="" target="_blank" className="underline hover:text-[#ae97e7]">
-               {/* EDIT PLEASE */}
-                {/* linkedin.zoeymiller */}
-              </a></p>{" "}
+              <p>GitHub: <a href="https://github.com/russelkim" target="_blank" className="underline hover:text-[#ae97e7]">
+                github.com/russelkim
+              </a></p>
+            </li>
+            <li>
+              <p>LinkedIn: <a href="https://www.linkedin.com/in/russelkim" target="_blank" className="underline hover:text-[#ae97e7]">
+                linkedin.com/in/russelkim
+              </a></p>
             </li>
           </ul>
         </InfoCard>

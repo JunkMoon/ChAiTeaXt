@@ -1,34 +1,44 @@
-"use client"; // ADD THIS LINE
+"use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation"; // ADD THIS IMPORT
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 
-// Front Page (Before Sign/Log In)
 export default function Home() {
-  const router = useRouter(); // ADD THIS
+  const router = useRouter();
 
-  // Function to start a new chat
+  // Redirect logged-in users to dashboard
+  useEffect(() => {
+    const user = localStorage.getItem("user");
+    if (user) {
+      router.push("/dashboard");
+    }
+  }, [router]);
+
+  // Guest function to start a new chat
   const startNewChat = () => {
     // Generate unique ticket ID
     const ticketId = `chat_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     
-    // Store in localStorage
+    // Store in localStorage as GUEST (no user info)
     const chatSession = {
       ticketId,
       startedAt: new Date().toISOString(),
-      userId: `user_${Math.random().toString(36).substr(2, 9)}`
+      userId: `guest_${Math.random().toString(36).substr(2, 9)}`,
+      userName: "Guest User",
+      isGuest: true
     };
     
     localStorage.setItem('chatSession', JSON.stringify(chatSession));
     
-    // Redirect to chat page using router instead of window.location
-    router.push(`/chat/${ticketId}`); // CHANGE THIS LINE
+    // Redirect to chat page
+    router.push(`/chat/${ticketId}`);
   };
 
   return (
     <div className="flex flex-col min-h-screen w-full bg-[url('/PurpleOmbreBG.png')] bg-cover bg-center bg-no-repeat"> 
     
-    {/* Navigation Header */}
+    {/* Navigation Header - Simple for guests */}
     <nav className="z-50 absolute top-5 left-5 right-5 flex items-center justify-between bg-black/70 px-10 py-4 rounded-full text-zinc-200 shadow-xl">
   
       {/* Nav Links */}
@@ -42,8 +52,9 @@ export default function Home() {
         </div>
       </div>
   
-      <div className="flex items-center">
-        <Link href="/login" className="text-2xl hover:text-[#ae97e7]">Log In</Link> 
+      <div className="flex items-center gap-4">
+        <Link href="/login" className="text-2xl hover:text-[#ae97e7]">Log In</Link>
+        <Link href="/signup" className="text-2xl bg-[#ae97e7] hover:bg-[#5e17eb] px-4 py-2 rounded-full transition-colors">Sign Up</Link>
       </div>
     </nav> 
 
@@ -54,13 +65,19 @@ export default function Home() {
       <h1 className="font-fredoka text-5xl font-bold leading-tight mt-6 tracking-[10px]"> For All Your Technical </h1>
       <h1 className="font-fredoka text-5xl font-bold leading-tight tracking-[10px]"> Support  Needs </h1>
 
-      {/* Start Now Button - Directs to AI Chat */}
+      {/* Start Now Button - Guest Access */}
       <button 
         onClick={startNewChat}
         className="gap-4 mt-6 text-2xl text-white flex h-16 items-center justify-center rounded-full bg-black/70 transition-colors hover:bg-[#5e17eb] dark:hover:bg-[#ae97e7] md:w-[158px]"
       > 
         Start Now
       </button>
+      
+      {/* Guest Info */}
+      <div className="mt-8 text-zinc-300 text-lg">
+        <p>No login required for guest access</p>
+        <p className="text-sm text-zinc-400 mt-2">Sign up to save your chat history and access premium features</p>
+      </div>
     </div>
 
     {/* Footer */}

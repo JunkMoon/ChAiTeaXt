@@ -1,16 +1,36 @@
+"use client";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 
-// Help/Support Page for ChAi TeaXt
+type User = {
+  UserID: number;
+  UserName: string;
+  UserEmail: string;
+};
+
 export default function HelpPage() {
+  const [user, setUser] = useState<User | null>(null);
+
+  useEffect(() => {
+    const loggedInUser = localStorage.getItem("user");
+    if (loggedInUser) {
+      setUser(JSON.parse(loggedInUser));
+    }
+  }, []);
+
   return (
     <div className="flex flex-col min-h-screen w-full bg-[url('/PurpleOmbreBG.png')] bg-cover bg-center bg-no-repeat">
     
     {/* Navigation Header */}
     <nav className="z-50 absolute top-5 left-5 right-5 flex items-center justify-between bg-black/70 px-10 py-4 rounded-full text-zinc-200 shadow-xl">
   
-      {/* Nav Links */}
       <div className="flex items-center gap-20">
-        <Link href="/" className="hover:text-[#ae97e7] text-2xl">ChAi TeaXt</Link> 
+        <Link 
+          href={user ? "/dashboard" : "/"}
+          className="hover:text-[#ae97e7] text-2xl"
+        >
+          ChAi TeaXt
+        </Link> 
 
         <div className="flex gap-10 text-2xl">
           <Link href="/about" className="hover:text-[#ae97e7]">About</Link>
@@ -19,14 +39,22 @@ export default function HelpPage() {
         </div>
       </div>
   
-      <div className="flex items-center">
-        <Link href="/login" className="text-2xl hover:text-[#ae97e7]">Log In</Link> 
-      </div>
+      {/* Conditionally render user or login */}
+      {user ? (
+        <div className="flex items-center gap-4">
+          <Link href="/user-profile" className="text-2xl hover:text-[#ae97e7]">
+            {user.UserName}
+          </Link>
+        </div>
+      ) : (
+        <div className="flex items-center">
+          <Link href="/login" className="text-2xl hover:text-[#ae97e7]">Log In</Link> 
+        </div>
+      )}
     </nav> 
 
     {/* Main Content */}
     <div className="flex-1 flex flex-col items-center justify-start pt-32 px-6 pb-12 text-center">
-      {/* Page Title */}
       <h1 className="text-5xl text-white mb-4 text-glow">AI Help Desk Support</h1>
       <p className="text-xl text-zinc-300 mb-12 max-w-2xl">Get instant AI assistance or connect with human technicians</p>
       
@@ -119,7 +147,6 @@ export default function HelpPage() {
 
         {/* Contact & System Features */}
         <div className="space-y-8">
-          {/* Contact Information */}
           <div className="bg-black/60 backdrop-blur-sm rounded-2xl p-8 border border-[#ae97e7]/20">
             <h2 className="text-3xl text-white mb-6">Contact Support</h2>
             <div className="space-y-6">
@@ -141,7 +168,6 @@ export default function HelpPage() {
             </div>
           </div>
 
-          {/* System Status & Features */}
           <div className="bg-black/60 backdrop-blur-sm rounded-2xl p-8 border border-[#ae97e7]/20">
             <h2 className="text-3xl text-white mb-6">System Features</h2>
             <div className="space-y-4">
@@ -167,62 +193,6 @@ export default function HelpPage() {
               </div>
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* Role-Based Information */}
-      <div className="w-full max-w-6xl mt-12">
-        <h2 className="text-3xl text-white mb-8">User Roles & Permissions</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {[
-            {
-              role: "Users",
-              color: "from-blue-500 to-purple-500",
-              permissions: [
-                "Create/Update own tickets",
-                "Chat with AI Assistant",
-                "View ticket history",
-                "Upload attachments",
-                "Rate support quality"
-              ]
-            },
-            {
-              role: "Technicians",
-              color: "from-green-500 to-teal-500",
-              permissions: [
-                "View assigned tickets",
-                "Access user chat history",
-                "Update ticket status",
-                "Human takeover from AI",
-                "Priority management"
-              ]
-            },
-            {
-              role: "Administrators",
-              color: "from-red-500 to-orange-500",
-              permissions: [
-                "Full system access",
-                "User role management",
-                "View all tickets & chats",
-                "System configuration",
-                "Audit logs access"
-              ]
-            }
-          ].map((roleInfo) => (
-            <div key={roleInfo.role} className="bg-gradient-to-br to-black/40 via-black/20 from-black/60 backdrop-blur-sm rounded-2xl p-6 border border-[#ae97e7]/20">
-              <h3 className={`text-2xl font-bold bg-gradient-to-r ${roleInfo.color} bg-clip-text text-transparent mb-4`}>
-                {roleInfo.role}
-              </h3>
-              <ul className="space-y-2 text-left">
-                {roleInfo.permissions.map((perm, idx) => (
-                  <li key={idx} className="text-zinc-300 flex items-center">
-                    <span className="text-[#ae97e7] mr-2">✓</span>
-                    {perm}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
         </div>
       </div>
 

@@ -1,15 +1,35 @@
+"use client";
 import React from "react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+
+type User = {
+  UserID: number;
+  UserName: string;
+  UserEmail: string;
+};
 
 // Diana Zagorenko Portfolio – Styled to match ChAi TeaXt pages
 export default function DianaPortfolio() {
+  const [user, setUser] = useState<User | null>(null);
+
+  useEffect(() => {
+    const loggedInUser = localStorage.getItem("user");
+    if (loggedInUser) {
+      setUser(JSON.parse(loggedInUser));
+    }
+  }, []);
+
   return (
     <div className="flex flex-col min-h-screen w-full bg-[url('/PurpleOmbreBG.png')] bg-cover bg-center bg-no-repeat">
 
       {/* Navigation Header */}
       <nav className="z-50 absolute top-5 left-5 right-5 flex items-center justify-between bg-black/70 px-10 py-4 rounded-full text-zinc-200 shadow-xl">
         <div className="flex items-center gap-20">
-          <Link href="/" className="hover:text-[#ae97e7] text-2xl">
+          <Link 
+            href={user ? "/dashboard" : "/"}
+            className="hover:text-[#ae97e7] text-2xl"
+          >
             ChAi TeaXt
           </Link>
           <div className="flex gap-10 text-2xl">
@@ -18,7 +38,19 @@ export default function DianaPortfolio() {
             <Link href="/help" className="hover:text-[#ae97e7]">Help</Link>
           </div>
         </div>
-        <Link href="/login" className="text-2xl hover:text-[#ae97e7]">Log In</Link>
+        
+        {/* Conditionally render user or login */}
+        {user ? (
+          <div className="flex items-center gap-4">
+            <Link href="/user-profile" className="text-2xl hover:text-[#ae97e7]">
+              {user.UserName}
+            </Link>
+          </div>
+        ) : (
+          <Link href="/login" className="text-2xl hover:text-[#ae97e7]">
+            Log In
+          </Link>
+        )}
       </nav>
 
       <div className="flex-1 pt-32 px-10 pb-16 text-zinc-200">
@@ -113,7 +145,6 @@ export default function DianaPortfolio() {
           </ul>
         </InfoCard>
       </div>
-
 
       {/* Footer */}
       <footer className="w-full py-8 px-6 bg-black/70 text-zinc-200">

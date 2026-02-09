@@ -1,8 +1,11 @@
-CREATE TABLE IF NOT EXISTS chat_messages (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    ticket_id VARCHAR(255) NOT NULL,
-    role VARCHAR(50) NOT NULL,
-    message TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS tickets (
+    ticket_id VARCHAR(255) PRIMARY KEY,
+    description TEXT,
+    device_info TEXT,
+    category VARCHAR(100),
+    status ENUM('open', 'in_progress', 'resolved', 'closed') DEFAULT 'open',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_ticket_id (ticket_id)
-);
+    updated_at TIMESTAMP DEFAULT '1970-01-01 00:00:01', -- just a placeholder
+    INDEX idx_status (status),
+    INDEX idx_created_at (created_at)
+) ENGINE=InnoDB;

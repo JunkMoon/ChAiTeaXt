@@ -1,14 +1,34 @@
+"use client";
 import React from "react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+
+type User = {
+  UserID: number;
+  UserName: string;
+  UserEmail: string;
+};
 
 export default function AboutPage() {
+  const [user, setUser] = useState<User | null>(null);
+
+  useEffect(() => {
+    const loggedInUser = localStorage.getItem("user");
+    if (loggedInUser) {
+      setUser(JSON.parse(loggedInUser));
+    }
+  }, []);
+
   return (
     <div className="flex flex-col min-h-screen w-full bg-[url('/PurpleOmbreBG.png')] bg-cover bg-center bg-no-repeat">
 
       {/* Navigation Header */}
       <nav className="z-50 absolute top-5 left-5 right-5 flex items-center justify-between bg-black/70 px-10 py-4 rounded-full text-zinc-200 shadow-xl">
         <div className="flex items-center gap-20">
-          <Link href="/" className="hover:text-[#ae97e7] font-bold text-2xl">
+          <Link 
+            href={user ? "/dashboard" : "/"}
+            className="hover:text-[#ae97e7] font-bold text-2xl"
+          >
             ChAi TeaXt
           </Link>
 
@@ -19,9 +39,18 @@ export default function AboutPage() {
           </div>
         </div>
 
-        <Link href="/login" className="text-2xl hover:text-[#ae97e7]">
-          Log In
-        </Link>
+        {/* Conditionally render user or login */}
+        {user ? (
+          <div className="flex items-center gap-4">
+            <Link href="/user-profile" className="text-2xl hover:text-[#ae97e7]">
+              {user.UserName}
+            </Link>
+          </div>
+        ) : (
+          <Link href="/login" className="text-2xl hover:text-[#ae97e7]">
+            Log In
+          </Link>
+        )}
       </nav>
 
       {/* About Content */}
@@ -41,7 +70,7 @@ export default function AboutPage() {
               ticketing system to improve troubleshooting and documentation.
             </InfoCard>
 
-            <InfoCard title="The Problem We’re Solving">
+            <InfoCard title="The Problem We're Solving">
               Technical issues are often slow to resolve due to unclear communication and
               lack of documentation. ChAi TeaXt provides a centralized platform where users
               can submit support requests, get help for common issues, and ensure more complex
