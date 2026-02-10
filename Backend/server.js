@@ -1,48 +1,41 @@
 const express = require('express');
+const mysql = require('mysql2');
 const cors = require('cors');
 const http = require('http');
 const socketIO = require('socket.io');
-const mysql = require('mysql2');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-// MySQL Database Connection
 const db = mysql.createConnection({
-    host: "sql3.freesqldatabase.com",
+    host: "sql3.freesqldatabase.com", 
     user: "sql3816577",
     password: "8GcBgxGUBq",
     database: "sql3816577"
 });
 
-// Connect to MySQL
 db.connect((err) => {
     if (err) {
-        console.error(' MySQL connection failed:', err.message);
+        console.error('Database connection failed:', err);
         return;
     }
-    console.log(' MySQL database connected');
-    console.log(' Database:', db.config.database);
+    console.log('Connected to database');
 });
 
-// Database helper function
 const query = (sql, params) => {
     return new Promise((resolve, reject) => {
         db.query(sql, params, (err, results) => {
             if (err) {
                 console.error('SQL Error:', err.message);
-                console.error('SQL Query:', sql);
                 reject(err);
             } else {
-                console.log('SQL Success:', sql);
                 resolve(results);
             }
         });
     });
 };
 
-// Create HTTP server for Socket.io
 const server = http.createServer(app);
 const io = socketIO(server, {
     cors: {
@@ -51,228 +44,251 @@ const io = socketIO(server, {
     }
 });
 
-// Track message processing
-const processingTickets = new Set();
+app.post('/signup', (req, res) => {
+    const { name, email, password } = req.body;
+    if (!name || !email || !password) {
+        return res.status(400).json({ message: "All fields are required" });
+    }
+    const sql = "INSERT INTO user (UserName, UserEmail, UserPassword) VALUES (?, ?, ?)";
+    db.query(sql, [name, email, password], (err, result) => {
+        if (err) return res.status(500).json({ message: err.sqlMessage || "Database error" });
+        return res.status(201).json({ message: "User created successfully" });
+    });
+});
 
-// SOCKET.IO HANDLING
+app.post('/login', (req, res) => {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+        return res.status(400).json({ message: "All fields are required" });
+    }
+
+    const sql = "SELECT * FROM user WHERE UserEmail = ? AND UserPassword = ?";
+    db.query(sql, [email, password], (err, result) => {
+        if (err) return res.status(500).json({ message: err.sqlMessage || "Database error" });
+        if (result.length === 0) return res.status(401).json({ message: "Invalid email or password" });
+
+        return res.status(200).json({ message: "Login successful", user: result[0] });
+    });
+});
+
+// Original endpoints from first version
+app.get('/user', (req, res) => {
+    const sql = `
+        SELECT
+            UserID AS userid,
+            UserName AS username,
+            UserEmail AS email
+        FROM sql3816577.user`;
+    db.query(sql, (err, data) => {
+        if(err) return res.json(err);
+        return res.json(data);
+    })
+});
+
+app.get('/tickets', (req, res) => {
+    const sql = `
+        SELECT
+            ticketID as ticketid,
+            role as role,
+            UserID as userid,
+            description as description,
+            deviceInfo as deviceinfo,
+            category as category,
+            status as status,
+            createdAt as createdat,
+            updatedAt as updatedat
+        FROM sql3816577.tickets`;
+    db.query(sql, (err, data) => {
+        if(err) return res.json(err);
+        return res.json(data);
+    })
+});
+
+app.get('/chatMessages', (req, res) => {
+    const sql = `
+        SELECT
+            ticketID as ticketid,
+            role as role,
+            UserID as userid,
+            chatMessages as chatmessages,
+            createdAt as createdat
+        FROM sql3816577.chatMessages`;
+    db.query(sql, (err, data) => {
+        if(err) return res.json(err);
+        return res.json(data);
+    })
+});
+
+app.get('/', (req, res) => {
+    return res.json("From Backend Side");
+});
+
+// Socket.io handling
 io.on('connection', (socket) => {
-    console.log(' New client connected:', socket.id);
+    console.log('Client connected:', socket.id);
 
-    // Join a chat room (ticket)
-    socket.on('join-chat', async (data) => {
-        const { ticketId, userId } = data;
-        socket.join(ticketId);
-        console.log(`📝 User ${userId} joined ticket ${ticketId}`);
-        
+    socket.on('joinChat', async ({ ticketId, userId }) => {
         try {
-            // Check if ticket exists in tickets table
-            console.log(`🔍 Checking if ticket ${ticketId} exists...`);
-            const existingTickets = await query(
-                "SELECT * FROM tickets WHERE ticket_id = ?",
+            socket.join(ticketId);
+            console.log(`User ${userId} joined ticket ${ticketId}`);
+            
+            const existingTicket = await query(
+                "SELECT * FROM tickets WHERE ticketID = ?",
                 [ticketId]
             );
             
-            // If ticket doesn't exist, create it
-            if (existingTickets.length === 0) {
-                console.log(`➕ Creating new ticket ${ticketId} in tickets table...`);
+            const chatHistory = await query(
+                "SELECT * FROM chatMessages WHERE ticketID = ? ORDER BY createdAt ASC",
+                [ticketId]
+            );
+
+            if (chatHistory.length === 0) {
+                const welcomeMessage = "Hello, what is the problem you are facing today?";
                 await query(
-                    "INSERT INTO tickets (ticket_id, status) VALUES (?, 'open')",
-                    [ticketId]
-                );
-                console.log(`✅ Ticket ${ticketId} created in tickets table`);
-            } else {
-                console.log(`✓ Ticket ${ticketId} already exists in tickets table`);
-            }
-            
-            // Load chat history from AIChat table
-            try {
-                const results = await query(
-                    "SELECT * FROM AIChat WHERE ticket_id = ? ORDER BY created_at ASC",
-                    [ticketId]
-                );
-                socket.emit('chat-history', results);
-            } catch (err) {
-                console.error('Error loading chat history:', err.message);
-            }
-            
-        } catch (err) {
-            console.error('Error in join-chat:', err.message);
-        }
-    });
-
-    // Handle initial AI message
-    socket.on('initial-message', async (data) => {
-        const { ticketId, message } = data;
-        console.log(`🤖 Initial AI message for ticket ${ticketId}`);
-        
-        try {
-            await query(
-                "INSERT INTO AIChat (ticket_id, role, message) VALUES (?, 'assistant', ?)",
-                [ticketId, message]
-            );
-        } catch (err) {
-            console.error('Error saving initial message:', err.message);
-        }
-    });
-
-    // Handle ticket details (description, device_info, category)
-    socket.on('ticket-details', async (data) => {
-        const { ticketId, type, value } = data;
-        console.log(`📝 Updating ticket ${ticketId}: ${type} = ${value}`);
-        
-        try {
-            // Update the tickets table with the collected information
-            switch(type) {
-                case 'description':
-                    await query(
-                        "UPDATE tickets SET description = ? WHERE ticket_id = ?",
-                        [value, ticketId]
-                    );
-                    console.log(`✅ Updated description for ticket ${ticketId}: ${value}`);
-                    break;
-                    
-                case 'device_info':
-                    await query(
-                        "UPDATE tickets SET device_info = ? WHERE ticket_id = ?",
-                        [value, ticketId]
-                    );
-                    console.log(`✅ Updated device_info for ticket ${ticketId}: ${value}`);
-                    break;
-                    
-                case 'category':
-                    await query(
-                        "UPDATE tickets SET category = ?, status = 'in_progress' WHERE ticket_id = ?",
-                        [value, ticketId]
-                    );
-                    console.log(`✅ Updated category for ticket ${ticketId}: ${value}`);
-                    console.log(`✅ Ticket ${ticketId} status changed to 'in_progress'`);
-                    break;
-            }
-        } catch (err) {
-            console.error(`❌ Error updating ${type} in tickets table:`, err.message);
-        }
-    });
-
-    // Handle AI assistant messages
-    socket.on('assistant-message', async (data) => {
-        const { ticketId, message } = data;
-        
-        try {
-            await query(
-                "INSERT INTO AIChat (ticket_id, role, message) VALUES (?, 'assistant', ?)",
-                [ticketId, message]
-            );
-            console.log(`✅ AI message saved for ticket ${ticketId}`);
-        } catch (err) {
-            console.error('Error saving AI message:', err.message);
-        }
-    });
-
-    // Handle new message
-    socket.on('send-message', async (data) => {
-        const { ticketId, userId, role, message, metadata } = data;
-        
-        if (processingTickets.has(ticketId)) {
-            console.log(`⏸️ Skipping duplicate for ${ticketId}`);
-            return;
-        }
-        
-        processingTickets.add(ticketId);
-        console.log(`📨 New ${role} message for ticket ${ticketId}: ${message}`);
-        
-        try {
-            // Save message to AIChat table
-            const result = await query(
-                "INSERT INTO AIChat (ticket_id, role, message) VALUES (?, ?, ?)",
-                [ticketId, role, message]
-            );
-            
-            const messageId = result.insertId;
-            
-            // Emit message back to clients
-            io.to(ticketId).emit('new-message', {
-                id: messageId,
-                ticketId,
-                userId,
-                role,
-                message,
-                timestamp: new Date().toISOString()
-            });
-            
-            console.log(`✅ Message saved to AIChat table for ticket ${ticketId}`);
-            
-            // Generate AI response for user messages (after initial flow)
-            if (role === 'user') {
-                // Check if ticket has category (initial flow complete)
-                const ticketCheck = await query(
-                    "SELECT category FROM tickets WHERE ticket_id = ?",
-                    [ticketId]
+                    "INSERT INTO chatMessages (ticketID, role, chatMessages, UserID, createdAt) VALUES (?, 'assistant', ?, ?, NOW())",
+                    [ticketId, welcomeMessage, userId || null]
                 );
                 
-                if (ticketCheck.length > 0 && ticketCheck[0].category) {
-                    setTimeout(async () => {
-                        try {
-                            const aiResponse = "I understand. Let me help you with that issue.";
-                            
-                            const aiResult = await query(
-                                "INSERT INTO AIChat (ticket_id, role, message) VALUES (?, 'assistant', ?)",
-                                [ticketId, aiResponse]
-                            );
-                            const aiMessageId = aiResult.insertId;
-                            
-                            io.to(ticketId).emit('new-message', {
-                                id: aiMessageId,
-                                ticketId,
-                                userId: 'ai-bot',
-                                role: 'assistant',
-                                message: aiResponse,
-                                timestamp: new Date().toISOString()
-                            });
-                            
-                            console.log(`✅ AI response generated for ticket ${ticketId}`);
-                        } catch (err) {
-                            console.error('Error generating AI response:', err.message);
-                        } finally {
-                            processingTickets.delete(ticketId);
-                        }
-                    }, 1000);
-                } else {
-                    processingTickets.delete(ticketId);
-                }
-            } else {
-                processingTickets.delete(ticketId);
+                chatHistory.push({
+                    ticketID: ticketId,
+                    role: 'assistant',
+                    chatMessages: welcomeMessage,
+                    createdAt: new Date().toISOString()
+                });
             }
+
+            socket.emit('chatHistory', chatHistory);
+
         } catch (err) {
-            console.error('❌ Error saving message:', err.message);
-            processingTickets.delete(ticketId);
+            console.error('Error in joinChat:', err.message);
+        }
+    });
+
+    socket.on('sendMessage', async (data) => {
+        const { ticketId, userId, message } = data;
+        
+        try {
+            console.log(`User message for ${ticketId}: ${message}`);
+            
+            // Save user message
+            await query(
+                "INSERT INTO chatMessages (ticketID, role, chatMessages, UserID, createdAt) VALUES (?, 'user', ?, ?, NOW())",
+                [ticketId, message, userId || null]
+            );
+            
+            // Get ticket to check current state
+            const ticket = await query(
+                "SELECT * FROM tickets WHERE ticketID = ?",
+                [ticketId]
+            );
+            
+            let aiResponse = "";
+            let description = "";
+            let deviceInfo = "";
+            let category = "";
+            let status = "inprogress";
+            
+            if (ticket.length === 0) {
+                // First message - set as description
+                description = message;
+                aiResponse = "Before we move forward, what device or system are you having issues with? (If unsure, say 'Unsure')";
+                
+                await query(
+                    `INSERT INTO tickets (ticketID, UserID, description, deviceInfo, category, status, createdAt, updatedAt)
+                    VALUES (?, ?, ?, '', '', 'inprogress', NOW(), NOW())`,
+                    [ticketId, userId || null, description]
+                );
+            } else {
+                description = ticket[0].description || "";
+                deviceInfo = ticket[0].deviceInfo || "";
+                category = ticket[0].category || "";
+                
+                if (!description) {
+                    // Set description
+                    description = message;
+                    aiResponse = "Before we move forward, what device or system are you having issues with? (If unsure, say 'Unsure')";
+                } else if (!deviceInfo) {
+                    // Set device info
+                    deviceInfo = message;
+                    aiResponse = "Do you know if this is a hardware or software issue? (If unsure, say 'Unsure')";
+                } else if (!category) {
+                    // Set category
+                    category = message;
+                    aiResponse = "Thank you for providing this information. Now I can help you better. Please describe your issue in more detail.";
+                    status = "open";
+                } else {
+                    // After initial flow
+                    aiResponse = "I understand. Let me help you with that issue.";
+                    status = "open";
+                }
+                
+                await query(
+                    `UPDATE tickets SET 
+                        description = ?,
+                        deviceInfo = ?,
+                        category = ?,
+                        status = ?,
+                        updatedAt = NOW()
+                    WHERE ticketID = ?`,
+                    [description, deviceInfo, category, status, ticketId]
+                );
+            }
+            
+            // Save AI response
+            await query(
+                "INSERT INTO chatMessages (ticketID, role, chatMessages, UserID, createdAt) VALUES (?, 'assistant', ?, NULL, NOW())",
+                [ticketId, aiResponse]
+            );
+            
+            // Send both messages back
+            const userMessage = {
+                id: Date.now(),
+                ticketId,
+                role: 'user',
+                userId,
+                message: message,
+                timestamp: new Date().toISOString()
+            };
+            
+            const assistantMessage = {
+                id: Date.now() + 1,
+                ticketId,
+                role: 'assistant',
+                userId: 'ai-bot',
+                message: aiResponse,
+                timestamp: new Date().toISOString()
+            };
+            
+            socket.emit('newMessage', userMessage);
+            setTimeout(() => {
+                socket.emit('newMessage', assistantMessage);
+                socket.emit('ticketUpdated', {
+                    ticketId,
+                    description,
+                    deviceInfo,
+                    category,
+                    status
+                });
+            }, 500);
+            
+        } catch (err) {
+            console.error('Error in sendMessage:', err.message);
         }
     });
 
     socket.on('disconnect', () => {
-        console.log(' Client disconnected:', socket.id);
+        console.log('Client disconnected:', socket.id);
     });
 });
 
-// ========== REST API ENDPOINTS ==========
-
-// Check all tickets in the database
-app.get('/api/tickets', async (req, res) => {
-    try {
-        const tickets = await query("SELECT * FROM tickets ORDER BY created_at DESC");
-        res.json({ success: true, tickets });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
-});
-
-// Get specific ticket with chat history
+// API endpoints
 app.get('/api/tickets/:ticketId', async (req, res) => {
     const { ticketId } = req.params;
     
     try {
-        // Get ticket info from tickets table
         const tickets = await query(
-            "SELECT * FROM tickets WHERE ticket_id = ?",
+            "SELECT * FROM tickets WHERE ticketID = ?",
             [ticketId]
         );
         
@@ -280,9 +296,8 @@ app.get('/api/tickets/:ticketId', async (req, res) => {
             return res.status(404).json({ success: false, message: "Ticket not found" });
         }
         
-        // Get chat history from AIChat table
         const messages = await query(
-            "SELECT * FROM AIChat WHERE ticket_id = ? ORDER BY created_at ASC",
+            "SELECT * FROM chatMessages WHERE ticketID = ? ORDER BY createdAt ASC",
             [ticketId]
         );
         
@@ -296,101 +311,15 @@ app.get('/api/tickets/:ticketId', async (req, res) => {
     }
 });
 
-// Manual ticket creation endpoint (for testing)
-app.post('/api/tickets/create', async (req, res) => {
-    const { ticketId, description, device_info, category } = req.body;
-    
+app.get('/api/tickets', async (req, res) => {
     try {
-        const result = await query(
-            "INSERT INTO tickets (ticket_id, description, device_info, category, status) VALUES (?, ?, ?, ?, 'open')",
-            [ticketId, description, device_info, category]
-        );
-        
-        res.json({ 
-            success: true, 
-            message: "Ticket created manually",
-            ticketId,
-            insertId: result.insertId
-        });
+        const tickets = await query("SELECT * FROM tickets ORDER BY createdAt DESC");
+        res.json({ success: true, tickets });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
 });
 
-// Test endpoint to verify database connection
-app.get('/api/test-db', async (req, res) => {
-    try {
-        // Test tickets table
-        const tickets = await query("SELECT COUNT(*) as count FROM tickets");
-        
-        // Test AIChat table
-        const messages = await query("SELECT COUNT(*) as count FROM AIChat");
-        
-        res.json({
-            success: true,
-            database: 'sql3816577',
-            tickets_count: tickets[0].count,
-            messages_count: messages[0].count,
-            message: "Database connection successful"
-        });
-    } catch (err) {
-        res.status(500).json({ 
-            success: false, 
-            error: err.message,
-            message: "Database test failed"
-        });
-    }
-});
-
-// Login endpoint
-app.post('/login', async (req, res) => {
-    const { email, password } = req.body;
-
-    if (!email || !password) {
-        return res.status(400).json({ message: "All fields are required" });
-    }
-    
-    try {
-        const results = await query(
-            "SELECT * FROM user WHERE UserEmail = ? AND UserPassword = ?",
-            [email, password]
-        );
-        
-        if (results.length === 0) {
-            return res.status(401).json({ message: "Invalid email or password" });
-        }
-        return res.status(200).json({ message: "Login successful", user: results[0] });
-    } catch (err) {
-        return res.status(500).json({ message: err.message });
-    }
-});
-
-// Signup endpoint
-app.post('/signup', async (req, res) => {
-    const { name, email, password } = req.body;
-
-    if (!name || !email || !password) {
-        return res.status(400).json({ message: "All fields are required" });
-    }
-    
-    try {
-        const result = await query(
-            "INSERT INTO user (UserName, UserEmail, UserPassword) VALUES (?, ?, ?)",
-            [name, email, password]
-        );
-        return res.status(201).json({ 
-            message: "User created successfully",
-            userId: result.insertId 
-        });
-    } catch (err) {
-        if (err.code === 'ER_DUP_ENTRY') {
-            return res.status(400).json({ message: "Email already exists" });
-        }
-        return res.status(500).json({ message: err.message });
-    }
-});
-
-// Health check endpoint
 app.get('/health', (req, res) => {
     db.ping((err) => {
         if (err) {
@@ -402,20 +331,12 @@ app.get('/health', (req, res) => {
         }
         res.json({ 
             status: 'ok', 
-            message: 'Server and database are running',
+            message: 'Server running',
             time: new Date().toISOString()
         });
     });
 });
 
-// Start server
 server.listen(8081, () => {
-    console.log("🚀 Backend listening on http://localhost:8081");
-    console.log("🔌 Socket.io running on ws://localhost:8081");
-    console.log("\n📊 Debug endpoints:");
-    console.log("  GET  http://localhost:8081/api/tickets - List all tickets");
-    console.log("  GET  http://localhost:8081/api/tickets/{ticketId} - Get specific ticket");
-    console.log("  GET  http://localhost:8081/api/test-db - Test database connection");
-    console.log("  POST http://localhost:8081/api/tickets/create - Manually create ticket");
-    console.log("  GET  http://localhost:8081/health - Health check");
+    console.log("Server listening on http://localhost:8081");
 });

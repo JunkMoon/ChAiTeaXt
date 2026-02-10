@@ -64,40 +64,32 @@ export default function Dashboard() {
       <div className="flex items-center gap-6">
         <Link 
           href="/user-profile" 
-          className="text-2xl text-zinc-300 hover:text-[#ae97e7]"
-        >
+          className="text-2xl text-zinc-300 hover:text-[#ae97e7]">
           {user?.UserName}
         </Link>
         <button 
           onClick={handleLogout}
-          className="text-lg bg-red-600 hover:bg-red-700 px-4 py-2 rounded-full transition-colors"
-        >
+          className="cursor-pointer text-lg bg-red-400 hover:bg-red-700  px-4 py-2 rounded-full transition-colors">
           Logout
         </button>
       </div>
     </nav> 
 
     {/* Dashboard Content */}
-    <div className="flex-1 flex flex-col items-center justify-center gap-8 text-center text-glow mt-20">
-      <h1 className="text-5xl mb-4">Welcome back, {user?.UserName}!</h1>
-      <p className="text-xl text-zinc-300 mb-8">Your Technical Support Dashboard</p>
+    <div className="flex-1 flex flex-col items-center justify-center gap-8 text-center">
+      <h1 className="text-5xl mb-4 text-glow">Welcome back, {user?.UserName}!</h1>
       
-      <div className="flex flex-col items-center gap-8 w-full max-w-2xl">
-        {/* Start New Chat Button */}
+      <div className="flex flex-col items-center gap-4 w-full max-w-2xl">
         <button 
           onClick={startNewChat}
-          className="gap-4 text-2xl text-white flex h-16 items-center justify-center rounded-full bg-black/70 transition-colors hover:bg-[#5e17eb] dark:hover:bg-[#ae97e7] w-64 px-8"
-        >
+          className="cursor-pointer text-xl flex h-14 items-center justify-center rounded-xl bg-black/50 transition-colors hover:bg-black/70 p-4 w-full">
           Start New Chat
         </button>
-        
-        {/* Chat History Button */}
-        <div className="w-full max-w-md">
+        <div className="flex flex-col items-center gap-4 w-full max-w-2xl">
           <Link
             href="/chat-history"
-            className="gap-4 text-xl text-white flex h-14 items-center justify-center rounded-xl bg-black/50 transition-colors hover:bg-black/70 p-4 w-full"
-          >
-             View Chat History
+            className="cursor-pointer text-xl flex h-14 items-center justify-center rounded-xl bg-black/50 transition-colors hover:bg-black/70 p-4 w-full">
+            View Chat History
           </Link>
         </div>
       </div>

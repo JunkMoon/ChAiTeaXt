@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 type User = {
   UserID: number;
@@ -8,15 +9,41 @@ type User = {
   UserEmail: string;
 };
 
-export default function ZoeyPage() {
+export default function developers() {
+  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
+  const [previousChats, setPreviousChats] = useState<any[]>([]);
 
   useEffect(() => {
     const loggedInUser = localStorage.getItem("user");
     if (loggedInUser) {
       setUser(JSON.parse(loggedInUser));
+    } else {
+      router.push("/developers");
     }
-  }, []);
+  }, [router]);
+
+  const startNewChat = () => {
+    const ticketId = `chat_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    
+    const chatSession = {
+      ticketId,
+      startedAt: new Date().toISOString(),
+      userId: user?.UserID,
+      userName: user?.UserName,
+      userEmail: user?.UserEmail,
+      isLoggedInUser: true
+    };
+    
+    localStorage.setItem('chatSession', JSON.stringify(chatSession));
+    router.push(`/chat/${ticketId}`);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem("user");
+    localStorage.removeItem("chatSession");
+    router.push("/");
+  };
 
   return (
     <div className="flex flex-col min-h-screen w-full bg-[url('/PurpleOmbreBG.png')] bg-cover bg-center bg-no-repeat">
@@ -25,31 +52,43 @@ export default function ZoeyPage() {
       <nav className="z-50 absolute top-5 left-5 right-5 flex items-center justify-between bg-black/70 px-10 py-4 rounded-full text-zinc-200 shadow-xl">
         <div className="flex items-center gap-20">
           <Link 
-            href={user ? "/dashboard" : "/"}
-            className="hover:text-[#ae97e7] text-2xl"
-          >
+            href={user ? "/dashboard" : "/"} 
+            className="hover:text-[#ae97e7] font-bold text-2xl">
             ChAi TeaXt
           </Link>
+
           <div className="flex gap-10 text-2xl">
             <Link href="/about" className="hover:text-[#ae97e7]">About</Link>
             <Link href="/developers" className="hover:text-[#ae97e7] text-[#ae97e7]">Developers</Link>
             <Link href="/help" className="hover:text-[#ae97e7]">Help</Link>
           </div>
         </div>
-        
-        {/* Conditionally render user or login */}
-        {user ? (
-          <div className="flex items-center gap-4">
-            <Link href="/user-profile" className="text-2xl hover:text-[#ae97e7]">
-              {user.UserName}
-            </Link>
-          </div>
-        ) : (
-          <Link href="/login" className="text-2xl hover:text-[#ae97e7]">
-            Log In
-          </Link>
-        )}
-      </nav>
+
+        <div className="flex items-center gap-6">
+          {user ? (
+            <>
+              <Link 
+                href="/user-profile" 
+                className="text-2xl text-zinc-300 hover:text-[#ae97e7]">
+                {user?.UserName}
+              </Link>
+              <button 
+                onClick={handleLogout}
+                className="cursor-pointer text-lg bg-red-400 hover:bg-red-700  px-4 py-2 rounded-full transition-colors">
+                Logout
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-4">
+                <Link href="/login" className="text-2xl bg-[#ae97e7] hover:bg-[#5e17eb] px-4 py-2 rounded-full transition-colors">Log In</Link>
+                <Link href="/signup" className="text-2xl bg-[#ae97e7] hover:bg-[#5e17eb] px-4 py-2 rounded-full transition-colors">Sign Up</Link>
+              </div>
+            </>
+          )}
+        </div>
+      </nav> 
+
 
       {/* Developers */}
       <div className="flex-1 flex flex-col items-center pt-32 px-6 pb-12 text-center">
@@ -77,7 +116,7 @@ export default function ZoeyPage() {
           <div className="cursor-pointer bg-black/60 rounded-2xl p-6 border border-[#ae97e7]/20 hover:border-[#ae97e7]/50 transition-all hover:scale-[1.02]">
             <h3 className="text-2xl text-white mb-2">Russell Kim</h3>
             <p className="text-zinc-300 mb-4">Senior Year of UWT's IT Bachelors Program</p>
-            <Link href="/russel" className="text-[#ae97e7] hover:text-[#9c86e0] underline">View Portfolio</Link>
+            <Link href="/russell" className="text-[#ae97e7] hover:text-[#9c86e0] underline">View Portfolio</Link>
           </div>
 
           <div className="cursor-pointer bg-black/60 rounded-2xl p-6 border border-[#ae97e7]/20 hover:border-[#ae97e7]/50 transition-all hover:scale-[1.02]">
