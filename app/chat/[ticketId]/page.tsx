@@ -56,96 +56,57 @@ export default function ChatPage() {
     setUser(JSON.parse(userData));
   }, [router]);
 
-  // Connect to Socket.io server
-  useEffect(() => {
-    if (!user) 
-      return;
-    connectSocket();
+useEffect(() => {
+  if (!user) return;
 
-  socket.on('connect', () => {
+  const handleConnect = () => {
     setIsConnected(true);
-    
     const session = JSON.parse(localStorage.getItem('chatSession') || '{}');
     socket.emit('joinChat', {
       ticketID: ticketID || session.ticketID,
-      UserID: user.UserID 
+      UserID: user.UserID
     });
+    // No optimistic welcome added here – it will come from server
+  };
 
-    setMessages(prevMessages => {
-        if (prevMessages.length === 0) {
-        const firstAIMessage = {
-          id: Date.now(),
-          role: 'assistant',
-          message: 'Hello, what is the problem you are facing today?',
-          timestamp: new Date().toISOString(),
-        };
-        return [firstAIMessage];
-        }
-        return prevMessages;
-    });
-  });
-  socket.on('chatHistory', (history: any) => {
+  const handleChatHistory = (history: any[]) => {
     if (history.length > 0) {
-      const hasCategory = history.some((msg: any) => 
-        msg.metadata && JSON.parse(msg.metadata).type === 'category'
-      );
-      
-      if (hasCategory) {
-        setMessagesComplete(true);
-        // setConversationSteps('complete');
-        
-        const descriptionMsg = history.find((msg: any) => 
-        msg.metadata && JSON.parse(msg.metadata).type === 'description'
-        );
-        const deviceMsg = history.find((msg: any) => 
-        msg.metadata && JSON.parse(msg.metadata).type === 'deviceInfo'
-        );
-        const categoryMsg = history.find((msg: any) => 
-        msg.metadata && JSON.parse(msg.metadata).type === 'category'
-        );
-        
-        if (descriptionMsg) setTicketDetails(prev => ({ ...prev, description: descriptionMsg.message }));
-        if (deviceMsg) setTicketDetails(prev => ({ ...prev, deviceInfo: deviceMsg.message }));
-        if (categoryMsg) setTicketDetails(prev => ({ ...prev, category: categoryMsg.message }));
-      }
       setMessages(history);
     }
-  });
+  };
 
-  socket.on("ticketCreated", ({ ticketID }: { ticketID: number }) => { // new change here too -zoey
-    const session = JSON.parse(localStorage.getItem("chatSession") || "{}");
-    const updatedSession = {
-      ...session,
-      ticketID: ticketID
-    };
-    localStorage.setItem("chatSession", JSON.stringify(updatedSession));
-  });
+  const handleNewMessage = (message: any) => {
+    setMessages(prev => [...prev, message]);
+    setIsSending(false);
+    setTimeout(() => inputRef.current?.focus(), 100);
+  };
 
-    socket.on('newMessage', (message: any) => {
-      setMessages(prev => {
-        const updatedMessages = [...prev, message];
-        return updatedMessages;
-      });
+  const handleTicketCreated = ({ ticketID }: { ticketID: number }) => {
+    const session = JSON.parse(localStorage.getItem('chatSession') || '{}');
+    localStorage.setItem('chatSession', JSON.stringify({ ...session, ticketID }));
+    // Update the URL to the real ticket ID
+    router.replace(`/chat/${ticketID}`);
+  };
 
-      setIsSending(false);
-   
-      // Focus input after receiving message
-      setTimeout(() => {
-          inputRef.current?.focus();
-      }, 100);
-    });
+  socket.on('connect', handleConnect);
+  socket.on('chatHistory', handleChatHistory);
+  socket.on('newMessage', handleNewMessage);
+  socket.on('ticketCreated', handleTicketCreated);
 
-      socket.on('disconnect', () => {
-      setIsConnected(false);
-      });
-      return () => {
-         socket.off('connect');
-         socket.off('chatHistory');
-         socket.off('newMessage');
-         socket.off('disconnect');
-         disconnectSocket();
-      };
-   }, [ticketID, user]);
+  if (socket.connected) {
+    handleConnect();
+  }
+
+  connectSocket();
+
+  return () => {
+    socket.off('connect', handleConnect);
+    socket.off('chatHistory', handleChatHistory);
+    socket.off('newMessage', handleNewMessage);
+    socket.off('ticketCreated', handleTicketCreated);
+    disconnectSocket();
+  };
+}, [ticketID, user]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });

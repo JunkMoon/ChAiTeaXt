@@ -101,7 +101,7 @@ export default function ChatHistory() {
             <div
               key={ticket.ticketID}
               onClick={async () => {
-                if (ticket.status === "closed") { // If ticket is closed, reopen it
+                if (ticket.status === "closed") {
                   await fetch(`http://localhost:8081/api/tickets/${ticket.ticketID}/reopen`, {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
@@ -111,7 +111,7 @@ export default function ChatHistory() {
                 localStorage.setItem(
                   "chatSession",
                   JSON.stringify({
-                    ticketId: ticket.ticketID,
+                    ticketID: ticket.ticketID, 
                     userId: user?.UserID,
                     isLoggedInUser: true,
                   })

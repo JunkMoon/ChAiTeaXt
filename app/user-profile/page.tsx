@@ -12,37 +12,89 @@ type User = {
 export default function UserProfile() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
-  const [previousChats, setPreviousChats] = useState<any[]>([]);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [oldPassword, setOldPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
     const loggedInUser = localStorage.getItem("user");
     if (loggedInUser) {
-      setUser(JSON.parse(loggedInUser));
+      const parsed = JSON.parse(loggedInUser);
+      setUser(parsed);
+      setName(parsed.UserName);
+      setEmail(parsed.UserEmail);
     } else {
-      router.push("/user-profile");
+      router.push("/"); // if they are not logged in, put them back to the main page
     }
   }, [router]);
 
-  const startNewChat = () => {
-    const ticketId = `chat_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-    
-    const chatSession = {
-      ticketId,
-      startedAt: new Date().toISOString(),
-      userId: user?.UserID,
-      userName: user?.UserName,
-      userEmail: user?.UserEmail,
-      isLoggedInUser: true
-    };
-    
-    localStorage.setItem('chatSession', JSON.stringify(chatSession));
-    router.push(`/chat/${ticketId}`);
-  };
-
+  // lets user logout
   const handleLogout = () => {
     localStorage.removeItem("user");
     localStorage.removeItem("chatSession");
     router.push("/");
+  };
+
+  // Lets user update their name if they want to
+  const updateName = async () => {
+    if (!user) return;
+    const res = await fetch(`http://localhost:8081/api/user/${user.UserID}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name })
+    });
+    const data = await res.json();
+    if (data.success) {
+      const updatedUser = { ...user, UserName: name };
+      localStorage.setItem("user", JSON.stringify(updatedUser));
+      setUser(updatedUser);
+      setMessage("Name updated");
+    } else {
+      setMessage("Unable to update name");
+    }
+  };
+
+  // Lets user update their email if they want to
+  const updateEmail = async () => {
+    if (!user) return;
+    const res = await fetch(`http://localhost:8081/api/user/${user.UserID}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email })
+    });
+    const data = await res.json();
+    if (data.success) {
+      const updatedUser = { ...user, UserEmail: email };
+      localStorage.setItem("user", JSON.stringify(updatedUser));
+      setUser(updatedUser);
+      setMessage("Email updated");
+    } else {
+      setMessage("Unable to update email");
+    }
+  };
+
+  // Lets user update their password if they want to
+  const updatePassword = async () => {
+    if (!user) return;
+    if (!oldPassword || !newPassword) {
+      setMessage("Enter old and new password");
+      return;
+    }
+    const res = await fetch(`http://localhost:8081/api/user/${user.UserID}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ oldPassword, password: newPassword })
+    });
+    const data = await res.json();
+    if (data.success) {
+      setOldPassword("");
+      setNewPassword("");
+      setMessage("Password updated");
+    } else {
+      setMessage(data.message || "Old password incorrect");
+    }
   };
 
   return (
@@ -60,51 +112,87 @@ export default function UserProfile() {
           <div className="flex gap-10 text-2xl">
             <Link href="/about" className="hover:text-[#ae97e7]">About</Link>
             <Link href="/developers" className="hover:text-[#ae97e7]">Developers</Link>
-            <Link href="/help" className="hover:text-[#ae97e7] text-[#ae97e7]">Help</Link>
+            <Link href="/help" className="hover:text-[#ae97e7]">Help</Link>
           </div>
         </div>
 
         <div className="flex items-center gap-6">
         <Link 
           href="/user-profile" 
-          className="text-2xl text-zinc-300 hover:text-[#ae97e7]">
+          className="text-2xl text-[#ae97e7]">
           {user?.UserName}
         </Link>
         <button 
           onClick={handleLogout}
-          className="cursor-pointer text-lg bg-red-400 hover:bg-red-700  px-4 py-2 rounded-full transition-colors">
+          className="cursor-pointer text-lg bg-red-400 hover:bg-red-700 px-4 py-2 rounded-full transition-colors">
           Logout
         </button>
       </div>
     </nav> 
 
       {/* Dashboard */}
-     <div className="flex-1 flex items-center justify-center gap-6 text-center">
+      <div className="mt-20 flex-1 flex flex-col items-center justify-center text-center px-6">
         {user && <h1 className="text-5xl mb-10 text-glow">User Profile</h1>}
-      
-         {/* Profile Info */}
-         <div className="bg-black/60 p-6 rounded-xl mb-8">
-            <h2 className="text-2xl mb-4">Profile Information</h2>
-            <p><strong>Name:</strong> {user?.UserName ?? "Guest"}</p>
-            <p><strong>Email:</strong> {user?.UserEmail ?? "Not available"}</p>
+        <div className="w-full max-w-2xl flex flex-col gap-6">
+
+         {/* Change Name */}
+         <div className="bg-black/60 p-6 rounded-xl text-left">
+            <h2 className="text-2xl mb-4">Change Name</h2>
+            <input
+              value={name}
+              onChange={(e)=>setName(e.target.value)}
+              className="w-full p-2 rounded bg-zinc-900 border border-zinc-700 mb-4"/>
+            <button
+              onClick={updateName}
+              className="cursor-pointer bg-[#ae97e7] hover:bg-[#8d77d1] px-5 py-2 rounded-full font-semibold">
+              Update Name
+            </button>
          </div>
 
-         {/* Active Tickets */}
-         <div className="bg-black/60 p-6 rounded-xl mb-8">
-            <h2 className="text-2xl mb-4">Active Tickets</h2>
-            <p>No active tickets yet.</p>
+         {/* Change Email */}
+         <div className="bg-black/60 p-6 rounded-xl text-left">
+            <h2 className="text-2xl mb-4">Update Email</h2>
+            <input
+              value={email}
+              onChange={(e)=>setEmail(e.target.value)}
+              className="w-full p-2 rounded bg-zinc-900 border border-zinc-700 mb-4"/>
+            <button
+              onClick={updateEmail}
+              className="cursor-pointer bg-[#ae97e7] hover:bg-[#8d77d1] px-5 py-2 rounded-full font-semibold">
+              Update Email
+            </button>
          </div>
 
-         {/* Past Tickets */}
-         <div className="bg-black/60 p-6 rounded-xl">
-         <h2 className="text-2xl mb-4">Past Tickets</h2>
-         <p>No past tickets yet.</p>
+         {/* Change Password */}
+         <div className="bg-black/60 p-6 rounded-xl text-left">
+            <h2 className="text-2xl mb-4">Change Password</h2>
+            <input
+              type="password"
+              placeholder="Current Password"
+              value={oldPassword}
+              onChange={(e)=>setOldPassword(e.target.value)}
+              className="w-full p-2 rounded bg-zinc-900 border border-zinc-700 mb-3"/>
+            <input
+              type="password"
+              placeholder="New Password"
+              value={newPassword}
+              onChange={(e)=>setNewPassword(e.target.value)}
+              className="w-full p-2 rounded bg-zinc-900 border border-zinc-700 mb-4"/>         
+            <button
+              onClick={updatePassword}
+              className="cursor-pointer bg-[#ae97e7] hover:bg-[#8d77d1] px-5 py-2 rounded-full font-semibold">
+              Update Password
+            </button>
          </div>
+         {message && (
+           <p className="text-center text-zinc-300">{message}</p>
+         )}
+        </div>
       </div>
 
       {/* Footer */}
       <footer className="w-full py-8 px-6 bg-black/70 text-zinc-200">
-        <div className=" mx-auto flex flex-col justify-between items-center gap-6">
+        <div className="mx-auto flex flex-col justify-between items-center gap-6">
         <div className="flex gap-10 text-xl">
           <Link href="/about" className="hover:text-[#ae97e7]">About</Link>
           <Link href="/developers" className="hover:text-[#ae97e7]">Developers</Link>
@@ -117,7 +205,6 @@ export default function UserProfile() {
         &copy; {new Date().getFullYear()} ChAi TeaXt AI Help Desk System. All rights reserved.
         </div>
       </footer>
-
     </div>
   );
 }

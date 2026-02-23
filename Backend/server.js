@@ -108,35 +108,58 @@ async function getAIResponse(description, deviceInfo, category, userMessage) { /
 io.on('connection', (socket) => {
     console.log('Client connected:', socket.id);
 
-    // Handle joining a chat room for a specific ticket
     socket.on('joinChat', async ({ ticketID, UserID }) => {
         try {
-            socket.join(ticketID); // Join the Socket.IO room for this ticket
-            console.log(`User ${UserID} joined ticket ${ticketID}`); // Log the user joining the ticket room
-            
-            const existingTicket = await query( // Check if the ticket already exists in the database
-                "SELECT * FROM tickets WHERE ticketID = ?", [ticketID]);
-            
-            const chatHistory = await query( // Retrieve chat history for this ticket from the database
-                "SELECT * FROM chatmessages WHERE ticketID = ? ORDER BY createdAt ASC", [ticketID]);
+            socket.join(ticketID);
+            console.log(`User ${UserID} joined ticket ${ticketID}`);
 
-            if (chatHistory.length === 0 && existingTicket.length > 0) {  // ADDED CHANGE HERE - ZOEY!!!!!!!!!!!!
+            let existingTicket = await query("SELECT * FROM tickets WHERE ticketID = ?", [ticketID]);
+            let chatHistory = await query("SELECT * FROM chatmessages WHERE ticketID = ? ORDER BY createdAt ASC", [ticketID]);
+
+            if (existingTicket.length === 0) {
+                // Create new ticket
+                const ticketResult = await query(
+                    `INSERT INTO tickets (UserID, description, deviceInfo, category, status, createdAt, updatedAt)
+                     VALUES (?, '', '', '', 'inprogress', NOW(), NOW())`,
+                    [UserID]
+                );
+                const newTicketID = ticketResult.insertId;
+
+                // Insert welcome message
                 const welcomeMessage = "Hello, what is the problem you are facing today?";
                 await query(
-                    "INSERT INTO chatmessages (ticketID, role, chatMessages, UserID, createdAt) VALUES (?, 'assistant', ?, ?, NOW())", 
-                    [ticketID, welcomeMessage, UserID || null]
+                    "INSERT INTO chatmessages (ticketID, role, chatMessages, UserID, createdAt) VALUES (?, 'assistant', ?, NULL, NOW())",
+                    [newTicketID, welcomeMessage]
                 );
-                
-                chatHistory.push({ // Add welcome message to chat history array
-                    ticketID: ticketID,
+
+                // Tell client the real ticket ID
+                socket.emit('ticketCreated', { ticketID: newTicketID });
+
+                // Prepare chatHistory for client
+                chatHistory = [{
+                    ticketID: newTicketID,
                     role: 'assistant',
                     chatMessages: welcomeMessage,
                     createdAt: new Date().toISOString()
-                });
+                }];
+            } else {
+                // Ticket exists – if no messages (old tickets), insert welcome as fallback
+                if (chatHistory.length === 0) {
+                    const welcomeMessage = "Hello, what is the problem you are facing today?";
+                    await query(
+                        "INSERT INTO chatmessages (ticketID, role, chatMessages, UserID, createdAt) VALUES (?, 'assistant', ?, ?, NOW())",
+                        [ticketID, welcomeMessage, UserID || null]
+                    );
+                    chatHistory = [{
+                        ticketID: ticketID,
+                        role: 'assistant',
+                        chatMessages: welcomeMessage,
+                        createdAt: new Date().toISOString()
+                    }];
+                }
             }
 
-            socket.emit('chatHistory', chatHistory); // Send the chat history back to the client that just joined the ticket room
-
+            socket.emit('chatHistory', chatHistory);
         } catch (err) {
             console.error('Error in joinChat:', err.message);
         }
@@ -171,6 +194,18 @@ io.on('connection', (socket) => {
                 const newTicketID = ticketResult.insertId;
                 console.log("New ticket created with ID:", newTicketID);
                 socket.emit("ticketCreated", { ticketID: newTicketID});
+
+                // 🆕 Save the user's first message
+                await query(
+                    "INSERT INTO chatmessages (ticketID, role, chatMessages, UserID, createdAt) VALUES (?, 'user', ?, ?, NOW())",
+                    [newTicketID, message, UserID]
+                );
+
+                // Save the AI response
+                await query(
+                    "INSERT INTO chatmessages (ticketID, role, chatMessages, UserID, createdAt) VALUES (?, 'assistant', ?, NULL, NOW())",
+                    [newTicketID, aiResponse]
+                );
 
                 // Insert AI welcome message with the new ticketID
                 await query( 
