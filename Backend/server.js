@@ -1,20 +1,29 @@
+require('dotenv').config(); // env file 
 const express = require('express');
 const mysql = require('mysql2');
 const cors = require('cors');
 const http = require('http');
 const socketIO = require('socket.io');
 
+
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-const db = mysql.createConnection({
-    host: "sql3.freesqldatabase.com", 
-    user: "sql3816577",
-    password: "8GcBgxGUBq",
-    database: "sql3816577"
+// AI with API key from env file
+const { GoogleGenerativeAI } = require('@google/generative-ai'); 
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY); 
+
+// connect the database with credentials from env file
+const db = mysql.createConnection({ 
+    host: process.env.DB_HOST, 
+    port: process.env.DB_PORT,
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME
 });
 
+// Connect to the database and log any errors
 db.connect((err) => {
     if (err) {
         console.error('Database connection failed:', err);
@@ -23,6 +32,7 @@ db.connect((err) => {
     console.log('Connected to database');
 });
 
+// Helper function to perform SQL queries with promises
 const query = (sql, params) => {
     return new Promise((resolve, reject) => {
         db.query(sql, params, (err, results) => {
@@ -36,6 +46,7 @@ const query = (sql, params) => {
     });
 };
 
+// Create HTTP server and initialize Socket.IO with CORS settings
 const server = http.createServer(app);
 const io = socketIO(server, {
     cors: {
@@ -44,11 +55,13 @@ const io = socketIO(server, {
     }
 });
 
+// post route for signup
 app.post('/signup', (req, res) => {
     const { name, email, password } = req.body;
     if (!name || !email || !password) {
-        return res.status(400).json({ message: "All fields are required" });
+        return res.status(400).json({ message: "All fields are required" }); // Check for missing fields for user signup and return error if any are missing
     }
+    // Insert new user into database after signup
     const sql = "INSERT INTO user (UserName, UserEmail, UserPassword) VALUES (?, ?, ?)";
     db.query(sql, [name, email, password], (err, result) => {
         if (err) return res.status(500).json({ message: err.sqlMessage || "Database error" });
@@ -56,224 +69,173 @@ app.post('/signup', (req, res) => {
     });
 });
 
+// post route for login
 app.post('/login', (req, res) => {
     const { email, password } = req.body;
 
     if (!email || !password) {
-        return res.status(400).json({ message: "All fields are required" });
+        return res.status(400).json({ message: "All fields are required" }); // Check for missing fields for user login and return error if any are missing
     }
 
     const sql = "SELECT * FROM user WHERE UserEmail = ? AND UserPassword = ?";
     db.query(sql, [email, password], (err, result) => {
         if (err) return res.status(500).json({ message: err.sqlMessage || "Database error" });
-        if (result.length === 0) return res.status(401).json({ message: "Invalid email or password" });
+        if (result.length === 0) return res.status(401).json({ message: "Invalid email or password" }); // Check if user exists with provided email and password, and return error if not found
 
         return res.status(200).json({ message: "Login successful", user: result[0] });
     });
 });
 
-// Original endpoints from first version
-app.get('/user', (req, res) => {
-    const sql = `
-        SELECT
-            UserID AS userid,
-            UserName AS username,
-            UserEmail AS email
-        FROM sql3816577.user`;
-    db.query(sql, (err, data) => {
-        if(err) return res.json(err);
-        return res.json(data);
-    })
-});
-
-app.get('/tickets', (req, res) => {
-    const sql = `
-        SELECT
-            ticketID as ticketid,
-            role as role,
-            UserID as userid,
-            description as description,
-            deviceInfo as deviceinfo,
-            category as category,
-            status as status,
-            createdAt as createdat,
-            updatedAt as updatedat
-        FROM sql3816577.tickets`;
-    db.query(sql, (err, data) => {
-        if(err) return res.json(err);
-        return res.json(data);
-    })
-});
-
-app.get('/chatMessages', (req, res) => {
-    const sql = `
-        SELECT
-            ticketID as ticketid,
-            role as role,
-            UserID as userid,
-            chatMessages as chatmessages,
-            createdAt as createdat
-        FROM sql3816577.chatMessages`;
-    db.query(sql, (err, data) => {
-        if(err) return res.json(err);
-        return res.json(data);
-    })
-});
-
-app.get('/', (req, res) => {
-    return res.json("From Backend Side");
-});
+async function getAIResponse(description, deviceInfo, category, userMessage) { /// new change here -zoey
+    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+    const prompt = `
+        You are a professional IT help desk assistant.
+        Ticket Information:
+        Problem: ${description}
+        Device: ${deviceInfo}
+        Category: ${category}
+        User message:
+        ${userMessage}
+        Provide clear step-by-step troubleshooting.
+        If unsure, ask clarifying questions.
+        `;
+    const result = await model.generateContent(prompt);
+    return result.response.text();
+}
+// to here
 
 // Socket.io handling
 io.on('connection', (socket) => {
     console.log('Client connected:', socket.id);
 
-    socket.on('joinChat', async ({ ticketId, userId }) => {
+    // Handle joining a chat room for a specific ticket
+    socket.on('joinChat', async ({ ticketID, UserID }) => {
         try {
-            socket.join(ticketId);
-            console.log(`User ${userId} joined ticket ${ticketId}`);
+            socket.join(ticketID); // Join the Socket.IO room for this ticket
+            console.log(`User ${UserID} joined ticket ${ticketID}`); // Log the user joining the ticket room
             
-            const existingTicket = await query(
-                "SELECT * FROM tickets WHERE ticketID = ?",
-                [ticketId]
-            );
+            const existingTicket = await query( // Check if the ticket already exists in the database
+                "SELECT * FROM tickets WHERE ticketID = ?", [ticketID]);
             
-            const chatHistory = await query(
-                "SELECT * FROM chatMessages WHERE ticketID = ? ORDER BY createdAt ASC",
-                [ticketId]
-            );
+            const chatHistory = await query( // Retrieve chat history for this ticket from the database
+                "SELECT * FROM chatmessages WHERE ticketID = ? ORDER BY createdAt ASC", [ticketID]);
 
-            if (chatHistory.length === 0) {
+            if (chatHistory.length === 0 && existingTicket.length > 0) {  // ADDED CHANGE HERE - ZOEY!!!!!!!!!!!!
                 const welcomeMessage = "Hello, what is the problem you are facing today?";
                 await query(
-                    "INSERT INTO chatMessages (ticketID, role, chatMessages, UserID, createdAt) VALUES (?, 'assistant', ?, ?, NOW())",
-                    [ticketId, welcomeMessage, userId || null]
+                    "INSERT INTO chatmessages (ticketID, role, chatMessages, UserID, createdAt) VALUES (?, 'assistant', ?, ?, NOW())", 
+                    [ticketID, welcomeMessage, UserID || null]
                 );
                 
-                chatHistory.push({
-                    ticketID: ticketId,
+                chatHistory.push({ // Add welcome message to chat history array
+                    ticketID: ticketID,
                     role: 'assistant',
                     chatMessages: welcomeMessage,
                     createdAt: new Date().toISOString()
                 });
             }
 
-            socket.emit('chatHistory', chatHistory);
+            socket.emit('chatHistory', chatHistory); // Send the chat history back to the client that just joined the ticket room
 
         } catch (err) {
             console.error('Error in joinChat:', err.message);
         }
     });
 
+    // Handle receiving a new message from the client
     socket.on('sendMessage', async (data) => {
-        const { ticketId, userId, message } = data;
+        const { ticketID, UserID, message } = data;
         
         try {
-            console.log(`User message for ${ticketId}: ${message}`);
-            
-            // Save user message
-            await query(
-                "INSERT INTO chatMessages (ticketID, role, chatMessages, UserID, createdAt) VALUES (?, 'user', ?, ?, NOW())",
-                [ticketId, message, userId || null]
-            );
-            
-            // Get ticket to check current state
-            const ticket = await query(
-                "SELECT * FROM tickets WHERE ticketID = ?",
-                [ticketId]
-            );
-            
+            console.log(`User message for ticketID: ${ticketID} - ${message}`);
+
+            const ticket = await query("SELECT * FROM tickets WHERE ticketID = ?", [ticketID]);
             let aiResponse = "";
-            let description = "";
-            let deviceInfo = "";
-            let category = "";
-            let status = "inprogress";
-            
-            if (ticket.length === 0) {
-                // First message - set as description
-                description = message;
+            let description = ticket[0]?.description || "";
+            let deviceInfo = ticket[0]?.deviceInfo || "";
+            let category = ticket[0]?.category || "";
+            let status = ticket[0]?.status || "inprogress";
+
+            if (!ticket.length) { // ADDED CHANGE HERE -ZOEY!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+                // First message - create new ticket
+                description = message; // First message becomes description
                 aiResponse = "Before we move forward, what device or system are you having issues with? (If unsure, say 'Unsure')";
-                
-                await query(
-                    `INSERT INTO tickets (ticketID, UserID, description, deviceInfo, category, status, createdAt, updatedAt)
-                    VALUES (?, ?, ?, '', '', 'inprogress', NOW(), NOW())`,
-                    [ticketId, userId || null, description]
+
+                // Insert new ticket without ticketID (MySQL will auto-generate ticketID)
+                const ticketResult = await query(
+                    `INSERT INTO tickets (UserID, description, deviceInfo, category, status, createdAt, updatedAt)
+                    VALUES (?, ?, ?, '', 'inprogress', NOW(), NOW())`,
+                    [UserID, description, "", ""]
                 );
+
+                const newTicketID = ticketResult.insertId;
+                console.log("New ticket created with ID:", newTicketID);
+                socket.emit("ticketCreated", { ticketID: newTicketID});
+
+                // Insert AI welcome message with the new ticketID
+                await query( 
+                    "INSERT INTO chatmessages (ticketID, role, chatMessages, UserID, createdAt) VALUES (?, 'assistant', ?, NULL, NOW())",
+                    [newTicketID, aiResponse]  // Ensure correct ticketID
+                );
+
+                // Emit the first assistant message
+                socket.emit('newMessage', { 
+                    ticketID: newTicketID, 
+                    role: 'assistant', 
+                    message: aiResponse, 
+                    timestamp: new Date().toISOString() 
+                });
+
+                return; // Exit early after creating ticket and sending AI response
             } else {
-                description = ticket[0].description || "";
-                deviceInfo = ticket[0].deviceInfo || "";
-                category = ticket[0].category || "";
-                
-                if (!description) {
-                    // Set description
+                // Ticket exists, continue with the conversation
+                if (!description || description.length === 0) {
                     description = message;
                     aiResponse = "Before we move forward, what device or system are you having issues with? (If unsure, say 'Unsure')";
-                } else if (!deviceInfo) {
-                    // Set device info
+                } else if (!deviceInfo || deviceInfo.length === 0) {
                     deviceInfo = message;
                     aiResponse = "Do you know if this is a hardware or software issue? (If unsure, say 'Unsure')";
-                } else if (!category) {
-                    // Set category
+                } else if (!category || category.length === 0) {
                     category = message;
                     aiResponse = "Thank you for providing this information. Now I can help you better. Please describe your issue in more detail.";
-                    status = "open";
+                    status = "open"; // Change status to open when all questions are answered
                 } else {
-                    // After initial flow
-                    aiResponse = "I understand. Let me help you with that issue.";
-                    status = "open";
+                    aiResponse = await getAIResponse(description, deviceInfo, category, message);
+                    status = "open"; // Mark status as open after questions
                 }
-                
+
+                // Update the ticket with new data
                 await query(
                     `UPDATE tickets SET 
-                        description = ?,
-                        deviceInfo = ?,
-                        category = ?,
-                        status = ?,
+                        description = ?, 
+                        deviceInfo = ?, 
+                        category = ?, 
+                        status = ?, 
                         updatedAt = NOW()
                     WHERE ticketID = ?`,
-                    [description, deviceInfo, category, status, ticketId]
+                    [description, deviceInfo, category, status, ticketID]
                 );
+
+                // Save user message
+                await query(
+                    "INSERT INTO chatmessages (ticketID, role, chatMessages, UserID, createdAt) VALUES (?, 'user', ?, ?, NOW())",
+                    [ticketID, message, UserID]
+                );
+
+                // Save AI response
+                await query(
+                    "INSERT INTO chatmessages (ticketID, role, chatMessages, UserID, createdAt) VALUES (?, 'assistant', ?, NULL, NOW())",
+                    [ticketID, aiResponse]
+                );
+
+                // Emit only the assistant message (user message already added optimistically by client)
+                setTimeout(() => {
+                    socket.emit('newMessage', { ticketID, role: 'assistant', message: aiResponse, timestamp: new Date().toISOString() });
+                    socket.emit('ticketUpdated', { ticketID, description, deviceInfo, category, status });
+                }, 500);
             }
-            
-            // Save AI response
-            await query(
-                "INSERT INTO chatMessages (ticketID, role, chatMessages, UserID, createdAt) VALUES (?, 'assistant', ?, NULL, NOW())",
-                [ticketId, aiResponse]
-            );
-            
-            // Send both messages back
-            const userMessage = {
-                id: Date.now(),
-                ticketId,
-                role: 'user',
-                userId,
-                message: message,
-                timestamp: new Date().toISOString()
-            };
-            
-            const assistantMessage = {
-                id: Date.now() + 1,
-                ticketId,
-                role: 'assistant',
-                userId: 'ai-bot',
-                message: aiResponse,
-                timestamp: new Date().toISOString()
-            };
-            
-            socket.emit('newMessage', userMessage);
-            setTimeout(() => {
-                socket.emit('newMessage', assistantMessage);
-                socket.emit('ticketUpdated', {
-                    ticketId,
-                    description,
-                    deviceInfo,
-                    category,
-                    status
-                });
-            }, 500);
-            
         } catch (err) {
-            console.error('Error in sendMessage:', err.message);
+            console.error("Error in sendMessage:", err.message);
         }
     });
 
@@ -283,13 +245,13 @@ io.on('connection', (socket) => {
 });
 
 // API endpoints
-app.get('/api/tickets/:ticketId', async (req, res) => {
-    const { ticketId } = req.params;
+app.get('/api/tickets/:ticketID', async (req, res) => {
+    const { ticketID } = req.params;
     
     try {
         const tickets = await query(
             "SELECT * FROM tickets WHERE ticketID = ?",
-            [ticketId]
+            [ticketID]
         );
         
         if (tickets.length === 0) {
@@ -297,8 +259,8 @@ app.get('/api/tickets/:ticketId', async (req, res) => {
         }
         
         const messages = await query(
-            "SELECT * FROM chatMessages WHERE ticketID = ? ORDER BY createdAt ASC",
-            [ticketId]
+            "SELECT * FROM chatmessages WHERE ticketID = ? ORDER BY createdAt ASC",
+            [ticketID]
         );
         
         res.json({ 
@@ -336,6 +298,96 @@ app.get('/health', (req, res) => {
         });
     });
 });
+
+
+//  change starts here -zoey!!!!!!!!
+// Update user profile
+app.put('/api/user/:UserID', async (req, res) => {
+    const { UserID } = req.params;
+    const { name, email, oldPassword, password } = req.body;
+    if (!name && !email && !password) {
+        return res.status(400).json({ message: "Nothing to update" });
+    }
+    try {
+        const fields = [];
+        const values = [];
+        if (name) {
+            fields.push("UserName = ?");
+            values.push(name);
+        }
+        if (email) {
+            fields.push("UserEmail = ?");
+            values.push(email);
+        }
+        if (password) {
+            if (!oldPassword) {
+                return res.status(400).json({ message: "Old password required" });
+            }
+            const user = await query(
+                "SELECT UserPassword FROM user WHERE UserID = ?",
+                [UserID]
+            );
+            if (user.length === 0) {
+                return res.status(404).json({ message: "User not found" });
+            }
+            if (user[0].UserPassword !== oldPassword) {
+                return res.status(401).json({ message: "Old password incorrect" });
+            }
+            fields.push("UserPassword = ?");
+            values.push(password);
+        }
+        values.push(UserID);
+        await query(
+            `UPDATE user SET ${fields.join(", ")} WHERE UserID = ?`,
+            values
+        );
+        res.json({ success: true, message: "Profile updated" });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+app.put("/api/tickets/:ticketID/close", async (req, res) => {
+  const { ticketID } = req.params;
+  const { UserID } = req.body;
+  try {
+    await query(
+      "UPDATE tickets SET status = 'closed' WHERE ticketID = ? AND UserID = ?",
+      [ticketID, UserID]
+    );
+    res.json({ success: true, message: "Ticket closed" });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/tickets/user/:UserID', async (req, res) => {
+    const { UserID } = req.params;
+    try {
+        const tickets = await query(
+            "SELECT * FROM tickets WHERE UserID = ? ORDER BY createdAt DESC",
+            [UserID]
+        );
+        res.json({ success: true, tickets });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+app.put("/api/tickets/:ticketID/reopen", async (req, res) => {
+  const { ticketID } = req.params;
+  const { UserID } = req.body;
+  try {
+    await query(
+      "UPDATE tickets SET status = 'open' WHERE ticketID = ? AND UserID = ?",
+      [ticketID, UserID]);
+    res.json({ success: true, message: "Ticket reopened" });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+// end change!!!!!!!!!!!!!!!!!
 
 server.listen(8081, () => {
     console.log("Server listening on http://localhost:8081");

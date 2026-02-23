@@ -17,7 +17,13 @@ export default function Dashboard() {
   useEffect(() => {
     const loggedInUser = localStorage.getItem("user");
     if (loggedInUser) {
-      setUser(JSON.parse(loggedInUser));
+      const parsedUser = JSON.parse(loggedInUser);
+      setUser(parsedUser);
+      fetch(`http://localhost:8081/api/tickets/user/${parsedUser.UserID}`)
+        .then(res => res.json())
+        .then(data => {
+          if (data.success) setPreviousChats(data.tickets);
+        });
     } else {
       router.push("/");
     }
@@ -80,11 +86,11 @@ export default function Dashboard() {
       <h1 className="text-5xl mb-4 text-glow">Welcome back, {user?.UserName}!</h1>
       
       <div className="flex flex-col items-center gap-4 w-full max-w-2xl">
-        <button 
-          onClick={startNewChat}
+        <a
+          href='/chat/[ticketID]'
           className="cursor-pointer text-xl flex h-14 items-center justify-center rounded-xl bg-black/50 transition-colors hover:bg-black/70 p-4 w-full">
           Start New Chat
-        </button>
+        </a>
         <div className="flex flex-col items-center gap-4 w-full max-w-2xl">
           <Link
             href="/chat-history"

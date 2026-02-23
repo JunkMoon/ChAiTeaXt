@@ -92,24 +92,18 @@ export default function Home() {
       </nav> 
 
     {/* Front Page Title */}
-    <div className="flex-1 flex flex-col items-center justify-center gap-6 text-center text-glow">
+    <div className="flex-1 flex flex-col items-center justify-center gap-6 text-center text-glow mt-40">
       <h1 className="font-fredoka mb-14 text-5xl font-semibold leading-tight dark:text-zinc-50 tracking-[10px]"> Try Out </h1>
       <h1 className="font-fredoka text-8xl font-bold leading-tight mb-10"> ChAi TeaXt </h1>
       <h1 className="font-fredoka text-5xl font-bold leading-tight mt-6 tracking-[10px]"> For All Your Technical </h1>
       <h1 className="font-fredoka text-5xl font-bold leading-tight tracking-[10px]"> Support  Needs </h1>
 
       {/* Start Now Button - Guest Access */}
-      <button 
-        onClick={startNewChat}
-        className="gap-4 mt-6 text-2xl text-white flex h-16 items-center justify-center rounded-full bg-black/70 transition-colors hover:bg-[#5e17eb] dark:hover:bg-[#ae97e7] md:w-[158px]"> 
+      <a
+        href="/signup"
+        className="cursor-pointer gap-4 mt-6 text-2xl text-white flex h-16 items-center justify-center rounded-full bg-black/70 transition-colors hover:bg-[#5e17eb] dark:hover:bg-[#ae97e7] md:w-[158px]"> 
         Start Now
-      </button>
-      
-      {/* Guest Info */}
-      <div className="mt-8 text-zinc-300 text-lg">
-        <p>No login required for guest access</p>
-        <p className="text-sm text-zinc-400 mt-2">Sign up to save your chat history and access your history</p>
-      </div>
+      </a>
     </div>
 
     {/* Footer */}
